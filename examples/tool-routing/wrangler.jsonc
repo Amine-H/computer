@@ -1,0 +1,56 @@
+{
+  // Example: Worker + Durable Object that routes tool prompts across
+  // two execution backends on the same Workspace.
+  //
+  //   isolate (WorkerJavaScriptBackend)   write, read, ls, git-clone
+  //   container (CloudflareContainerBackend)  npm-install
+  //
+  // The DO registers both backends. `runtime.exec` selects one by id
+  // ("worker-javascript" or "container-shell"). The filesystem is the
+  // same durable VFS on both sides, so an isolate write is visible to
+  // a later container npm install and vice versa.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "computer-tool-routing-example",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-05-26",
+  "compatibility_flags": ["nodejs_compat", "experimental"],
+
+  // Worker Loader binding. The DO's WorkerJavaScriptBackend calls
+  // env.LOADER.load(...) to mint a Dynamic Worker that evaluates
+  // each tool module.
+  "worker_loaders": [
+    {
+      "binding": "LOADER"
+    }
+  ],
+
+  // The container half of the tool router. Built from the local
+  // Dockerfile, which stages the source-built computerd binary from
+  // ./build/ and adds node + npm. npm-install runs here.
+  "containers": [
+    {
+      "class_name": "ToolRouting",
+      "image": "./Dockerfile",
+      "instance_type": "standard-2",
+      "max_instances": 5,
+      "rollout_active_grace_period": 0,
+      "rollout_step_percentage": [100]
+    }
+  ],
+
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ToolRouting",
+        "class_name": "ToolRouting"
+      }
+    ]
+  },
+
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["ToolRouting"]
+    }
+  ]
+}
